@@ -1,0 +1,15 @@
+{ "commit": "example", "states": [
+{ "fips": "98", "postal": "YY", "name": "Yotta" },
+{ "fips": "99", "postal": "ZZ", "name": "Zetta" }
+], "counties": [
+{ "fips": "98001", "name": "Other County" },
+{ "fips": "99001", "name": "Example County" },
+{ "fips": "99003", "name": "St. Mary Parish" },
+{ "fips": "99005", "name": "Twin County" },
+{ "fips": "99007", "name": "Twin city" }
+], "parcels": [
+{ "id": "us/zz/example", "area": "99001", "layer": "/county/MapServer/0", "website": "https://data.example-county.gov/parcels", "publisher": "Example County", "pid": "PIN" },
+{ "id": "us/zz/statewide", "area": "99", "layer": "/state/MapServer/0", "pid": "PIN" }
+], "addresses": [
+{ "id": "us/zz/example", "area": "99001", "layer": "/county/MapServer/0", "full": "SITUS_ADDR", "unit": ["UNIT"], "postcode": ["SITUS_ZIP"], "city": ["SITUS_CITY"] }
+] }

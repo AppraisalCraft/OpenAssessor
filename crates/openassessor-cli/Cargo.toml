@@ -1,0 +1,18 @@
+[package]
+name = "openassessor-cli"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Look up official property records by address, coordinates or parcel ID"
+publish = false
+
+[[bin]]
+name = "openassessor"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.6", features = ["derive", "env"] }
+openassessor = { path = "../openassessor", features = ["mcp", "rest"] }
+serde_json = "1"
+tokio = { version = "1.54", features = ["rt-multi-thread"] }
