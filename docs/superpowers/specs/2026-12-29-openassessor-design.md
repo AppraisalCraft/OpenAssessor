@@ -74,7 +74,19 @@ This is how most people will use OpenAssessor. Each tool is defined once and ser
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `lookup_property` | A county plus coordinates, a parcel number, an address, or coordinates and an address                                           |
 | `check_coverage`  | Whether a county is covered, which searches it supports and its source page. With a state: all its counties. Contacts no server |
+| `list_layers`     | The services on the county's server, or the layers and fields of one service                                                    |
+| `query_layer`     | The rows of one of those layers where a field has a value                                                                       |
 | `describe_schema` | Tools and version                                                                                                               |
+
+### More than the parcel layer
+
+OpenAddresses names one parcel layer for each county, and it often lacks the assessor's details. Of 763 layers read, 68% had an
+owner, 43% a value and 18% a year built. Every ArcGIS server has a standard index of its services, layers and fields, but
+nothing standard says what they mean. So the library lists them and the caller, usually an AI, chooses.
+
+- Only the server of the county's first parcel layer is asked. The caller names a service, never an address.
+- A query is one field equal to one value, at most 25 rows. 20 seconds in total.
+- Long lists are cut and say so. Median 31 services per server, at most 6,883. A server can close its index.
 
 ## Later
 

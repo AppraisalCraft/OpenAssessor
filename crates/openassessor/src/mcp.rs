@@ -7,6 +7,7 @@ use rmcp::{
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, Implementation, JsonObject,
         ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+        ToolAnnotations,
     },
     service::RequestContext,
     transport::{
@@ -20,6 +21,22 @@ use crate::{
     Lookup,
     tools::{TOOLS, call},
 };
+
+/// How the tools work together. Each tool's own description says when to call it.
+const INSTRUCTIONS: &str = "\
+Official US property records, read live from county and state map servers.
+
+1. Start with lookup_property.
+2. If the record lacks a detail the user asked for, such as owner, assessed value, sales, year built, \
+building size or zoning, do not stop there. Many counties publish it in another layer of the same server:
+   a. list_layers with the county, to see the server's services and which one is parcel_service.
+   b. list_layers with the county and parcel_service, to see its layers and fields. Always check this \
+one first: it often holds the assessor's tables too. Then try services with likely names.
+   c. query_layer with the parcel number from step 1.
+3. If those layers lack it too, tell the user that the county's map server does not seem to publish it.
+
+Skip step 2 when the record already answers the question. Values are the county's own, unchanged. Large \
+numbers in date fields are milliseconds since 1970. Cite source_page.";
 
 struct Session {
     lookup: Arc<Lookup>,
@@ -35,10 +52,12 @@ fn schema(generate: fn() -> Value) -> Result<JsonObject, ErrorData> {
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
         let capabilities = ServerCapabilities::builder().enable_tools().build();
-        ServerConfig::new(capabilities).with_server_info(Implementation::new(
-            env!("CARGO_PKG_NAME"),
-            env!("CARGO_PKG_VERSION"),
-        ))
+        ServerConfig::new(capabilities)
+            .with_server_info(Implementation::new(
+                env!("CARGO_PKG_NAME"),
+                env!("CARGO_PKG_VERSION"),
+            ))
+            .with_instructions(INSTRUCTIONS)
     }
 
     async fn list_tools(
@@ -50,7 +69,7 @@ impl ServerHandler for Session {
         for spec in TOOLS {
             let mut tool = Tool::new(spec.name, spec.description, schema(spec.input_schema)?);
             tool.output_schema = Some(Arc::new(schema(spec.reply_schema)?));
-            tools.push(tool);
+            tools.push(tool.with_annotations(ToolAnnotations::new().read_only(true)));
         }
         Ok(ListToolsResult::with_all_items(tools))
     }

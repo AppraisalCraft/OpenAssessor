@@ -38,7 +38,7 @@ enum Command {
     },
     /// Run one tool and print its reply
     Call {
-        /// lookup_property, check_coverage or describe_schema
+        /// lookup_property, check_coverage, list_layers, query_layer or describe_schema
         tool: String,
         /// A JSON object. Read from standard input when left out
         #[arg(long)]

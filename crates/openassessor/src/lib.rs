@@ -25,6 +25,7 @@ pub mod address;
 pub mod arcgis;
 pub mod boundary;
 pub mod http;
+pub mod layers;
 pub mod lookup;
 pub mod matching;
 #[cfg(feature = "mcp")]
@@ -37,6 +38,7 @@ pub mod server;
 pub mod source;
 pub mod tools;
 
+pub use layers::{Layer, LayersRequest, LayersResult, RowsRequest, RowsResult};
 pub use lookup::{
     CandidateParcel, CountyField, Coverage, Lookup, LookupRequest, LookupResult, SearchBy, Source,
     UnavailableReason,

@@ -27,8 +27,21 @@ pub struct Feature {
     pub point: Option<[f64; 2]>,
 }
 
+/// What a server or one of its folders lists.
+#[derive(Debug)]
+pub struct ServiceIndex {
+    /// As in "Folder/Name/MapServer".
+    pub services: Vec<String>,
+    pub folders: Vec<String>,
+}
+
 #[derive(Debug)]
 pub struct LayerInfo {
+    pub id: u32,
+    pub name: String,
+    /// As in "Feature Layer" or "Table".
+    pub kind: String,
+    /// Empty for a group of layers.
     pub fields: Vec<LayerField>,
     pub last_edit: Option<jiff::Timestamp>,
 }
@@ -103,8 +116,35 @@ struct SpatialReference {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LayerBody {
-    fields: Vec<FieldBody>,
+    #[serde(default)]
+    id: u32,
+    #[serde(default)]
+    name: String,
+    #[serde(rename = "type", default)]
+    kind: String,
+    fields: Option<Vec<FieldBody>>,
     editing_info: Option<EditingInfo>,
+}
+
+#[derive(Deserialize)]
+struct LayersBody {
+    layers: Vec<LayerBody>,
+    #[serde(default)]
+    tables: Vec<LayerBody>,
+}
+
+#[derive(Deserialize)]
+struct IndexBody {
+    services: Vec<ServiceBody>,
+    #[serde(default)]
+    folders: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct ServiceBody {
+    name: String,
+    #[serde(rename = "type")]
+    kind: String,
 }
 
 #[derive(Deserialize)]
@@ -214,13 +254,34 @@ impl ArcgisClient {
 
     pub async fn layer_info(&self, layer: &Url) -> Result<LayerInfo, ArcgisError> {
         let body: LayerBody = self.fetch(layer, &[("f", "json".to_owned())]).await?;
-        Ok(LayerInfo {
-            fields: layer_fields(body.fields),
-            last_edit: body
-                .editing_info
-                .and_then(|info| info.last_edit_date)
-                .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok()),
+        if body.fields.is_none() {
+            return Err(ArcgisError::Unreadable);
+        }
+        Ok(body.into())
+    }
+
+    /// The feature and map services of a server's `rest/services` address or of a folder below it.
+    pub async fn services(&self, url: &Url) -> Result<ServiceIndex, ArcgisError> {
+        let body: IndexBody = self.fetch(url, &[("f", "json".to_owned())]).await?;
+        let services = body.services.into_iter();
+        let services =
+            services.filter(|s| matches!(s.kind.as_str(), "FeatureServer" | "MapServer"));
+        Ok(ServiceIndex {
+            services: services.map(|s| format!("{}/{}", s.name, s.kind)).collect(),
+            folders: body.folders,
         })
+    }
+
+    /// Every layer and table of a service.
+    pub async fn layers(&self, service: &Url) -> Result<Vec<LayerInfo>, ArcgisError> {
+        let mut url = service.clone();
+        url.path_segments_mut()
+            .map_err(|()| ArcgisError::Unreachable)?
+            .pop_if_empty()
+            .push("layers");
+        let body: LayersBody = self.fetch(&url, &[("f", "json".to_owned())]).await?;
+        let layers = body.layers.into_iter().chain(body.tables);
+        Ok(layers.map(LayerInfo::from).collect())
     }
 
     /// One request, with ArcGIS' own error answers recognized.
@@ -249,6 +310,21 @@ impl ArcgisClient {
         }
         body.and_then(serde_json::from_value)
             .map_err(|_| ArcgisError::Unreadable)
+    }
+}
+
+impl From<LayerBody> for LayerInfo {
+    fn from(body: LayerBody) -> Self {
+        LayerInfo {
+            id: body.id,
+            name: body.name,
+            kind: body.kind,
+            fields: layer_fields(body.fields.unwrap_or_default()),
+            last_edit: body
+                .editing_info
+                .and_then(|info| info.last_edit_date)
+                .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok()),
+        }
     }
 }
 

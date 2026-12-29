@@ -136,6 +136,8 @@ async fn all_three_ways_give_the_same_reply() {
         ("check_coverage", json!({ "state": "ZZ" }), false),
         ("check_coverage", json!({ "county": "Nowhere, ZZ" }), true),
         ("check_coverage", json!({}), true),
+        ("list_layers", json!({ "county": "Nowhere, ZZ" }), true),
+        ("query_layer", json!({ "county": "Example, ZZ" }), true),
         ("describe_schema", json!({}), false),
         ("describe_schema", json!({ "extra": "1" }), true),
     ] {
@@ -167,6 +169,22 @@ async fn a_server_that_is_down_is_an_answer() {
 }
 
 #[tokio::test]
+async fn agents_are_told_when_to_look_in_other_layers() {
+    let (lookup, _server) = lookup(parcel()).await;
+    let hello = json!({ "jsonrpc": "2.0", "method": "initialize", "id": 1, "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {},
+        "clientInfo": { "name": "tester", "version": "1" } } });
+    let reply = body(mcp(&app(lookup), None, hello).await).await;
+    let instructions = reply["result"]["instructions"].as_str().unwrap();
+    let steps =
+        ["lookup_property", "list_layers", "query_layer"].map(|tool| instructions.find(tool));
+    assert!(
+        steps.iter().all(Option::is_some) && steps.is_sorted(),
+        "{instructions}"
+    );
+}
+
+#[tokio::test]
 async fn both_interfaces_list_every_tool() {
     let (lookup, _server) = lookup(parcel()).await;
     let app = app(lookup);
@@ -178,6 +196,7 @@ async fn both_interfaces_list_every_tool() {
     assert_eq!(listed.len(), TOOLS.len());
     for (tool, spec) in listed.iter().zip(TOOLS) {
         assert_eq!(tool["name"], spec.name);
+        assert_eq!(tool["annotations"]["readOnlyHint"], true);
         assert_eq!(tool["inputSchema"]["type"], "object");
         assert_eq!(tool["outputSchema"]["type"], "object");
         let method = if spec.route == Route::Get {

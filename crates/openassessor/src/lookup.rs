@@ -238,8 +238,8 @@ impl From<ArcgisError> for Failure {
 }
 
 pub struct Lookup {
-    sources: Sources,
-    client: ArcgisClient,
+    pub(crate) sources: Sources,
+    pub(crate) client: ArcgisClient,
 }
 
 impl Lookup {
@@ -670,7 +670,12 @@ fn settled<T: From<LookupResult>>(
 }
 
 impl Source {
-    fn new(id: &str, layer: &str, publisher: Option<&String>, page: Option<&String>) -> Source {
+    pub(crate) fn new(
+        id: &str,
+        layer: &str,
+        publisher: Option<&String>,
+        page: Option<&String>,
+    ) -> Source {
         Source {
             source_id: id.to_owned(),
             publisher: publisher.cloned(),
@@ -688,13 +693,13 @@ impl Source {
 }
 
 /// OpenAddresses' column names ignore case.
-fn field<'a>(fields: &'a [LayerField], name: &str) -> Option<&'a LayerField> {
+pub(crate) fn field<'a>(fields: &'a [LayerField], name: &str) -> Option<&'a LayerField> {
     fields.iter().find(|f| f.name.eq_ignore_ascii_case(name))
 }
 
 /// The server's spelling of a column and whether it holds numbers. Before the server has described its
 /// columns, a name stands for itself and is taken to hold text.
-fn named<'a>(fields: &'a [LayerField], name: &'a str) -> (&'a str, bool) {
+pub(crate) fn named<'a>(fields: &'a [LayerField], name: &'a str) -> (&'a str, bool) {
     field(fields, name).map_or((name, false), |field| {
         let is_number = matches!(
             &*field.kind,
@@ -732,7 +737,7 @@ fn number_condition(pid: &str, number: &str, fields: &[LayerField]) -> String {
     format!("{as_typed} OR {pid} = {}", sql_text(&bare))
 }
 
-fn equals_number(column: &str, digits: &str) -> String {
+pub(crate) fn equals_number(column: &str, digits: &str) -> String {
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         // A column of numbers cannot hold it.
         return "1=0".to_owned();
@@ -1202,7 +1207,7 @@ fn column_text(attributes: &Map<String, Value>, column: &str) -> String {
 }
 
 /// A published value as text.
-fn text(value: &Value) -> Option<String> {
+pub(crate) fn text(value: &Value) -> Option<String> {
     match value {
         Value::Null => None,
         Value::String(text) => Some(text.clone()),

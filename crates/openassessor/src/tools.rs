@@ -9,7 +9,10 @@ use schemars::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::{Coverage, Lookup, LookupRequest, LookupResult, Problem, ProblemCode};
+use crate::{
+    Coverage, InvalidRequest, LayersRequest, LayersResult, Lookup, LookupRequest, LookupResult,
+    Problem, ProblemCode, RowsRequest, RowsResult,
+};
 
 /// Method of a tool's REST route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +40,8 @@ pub const TOOLS: &[ToolSpec] = &[
          address (house_number and street), the coordinates, or the parcel_number. Send address and \
          coordinates together when you have both. A found record holds every published field, unchanged, and \
          source_page to cite. matched_by point_only with estimated coordinates can be a neighbor's parcel: \
-         check it. source_unavailable means the server is down or refused, not that there is no record.",
+         check it. source_unavailable means the server is down or refused, not that there is no record. \
+         If the record lacks a detail the user asked for, such as assessed value or year built, call list_layers next.",
         Route::Post,
     ),
     tool::<CoverageRequest, CoverageReply>(
@@ -45,6 +49,26 @@ pub const TOOLS: &[ToolSpec] = &[
         "Tell whether a county is covered and which searches it supports. Give a county, or a state for a \
          short list of all its counties. Reads only the built-in list, so it does not tell whether a server is up.",
         Route::Get,
+    ),
+    tool::<LayersRequest, LayersResult>(
+        "list_layers",
+        "Find where a county publishes a detail that lookup_property did not return, such as owner, assessed \
+         value, sales, year built, building size or zoning. Call it after lookup_property, not first. With \
+         only a county, it lists the server's services. Call it again with one of them as service for that \
+         service's layers and tables, with their fields. Always check parcel_service first, even if others \
+         look closer: it often holds the assessor's tables too. Then try services named like \
+         assessor, parcel, tax or property. contains shortens either list. Then call query_layer.",
+        Route::Get,
+    ),
+    tool::<RowsRequest, RowsResult>(
+        "query_layer",
+        "Get a property's rows from a layer that list_layers showed. Call it once a layer has the field you \
+         need. Search by the parcel number from lookup_property, or by address if the layer has one. It \
+         finds exact values only, and counties name and write parcel numbers differently between layers, so \
+         after no_match try another spelling or parcel field. Choose a layer that covers the whole county, \
+         and check in the row that it is the same property. Old copies are common: tell the user the \
+         layer's name, and layer_edited_at when it is there.",
+        Route::Post,
     ),
     tool::<NoArguments, SchemaDescription>(
         "describe_schema",
@@ -116,7 +140,18 @@ impl From<Problem> for ToolReply {
 /// Run a tool by name.
 pub async fn call(lookup: &Lookup, tool: &str, arguments: &Value) -> ToolReply {
     let reply = match tool {
-        "lookup_property" => lookup_property(lookup, arguments).await,
+        "lookup_property" => match decode::<LookupRequest>(arguments) {
+            Ok(request) => answer(lookup.lookup(&request).await),
+            Err(problems) => Err(problems),
+        },
+        "list_layers" => match decode::<LayersRequest>(arguments) {
+            Ok(request) => answer(lookup.layers(&request).await),
+            Err(problems) => Err(problems),
+        },
+        "query_layer" => match decode::<RowsRequest>(arguments) {
+            Ok(request) => answer(lookup.rows(&request).await),
+            Err(problems) => Err(problems),
+        },
         "check_coverage" => check_coverage(lookup, arguments),
         "describe_schema" => decode(arguments).map(|NoArguments {}| {
             ToolReply::success(SchemaDescription {
@@ -134,9 +169,7 @@ pub(crate) fn tool_not_found() -> Problem {
     Problem::new(ProblemCode::NotFound, "tool", "tool not found")
 }
 
-async fn lookup_property(lookup: &Lookup, arguments: &Value) -> Result<ToolReply, Vec<Problem>> {
-    let request: LookupRequest = decode(arguments)?;
-    let result = lookup.lookup(&request).await;
+fn answer(result: Result<impl Serialize, InvalidRequest>) -> Result<ToolReply, Vec<Problem>> {
     result
         .map(ToolReply::success)
         .map_err(|error| error.problems)
